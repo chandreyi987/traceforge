@@ -58,7 +58,7 @@ class ApplicationIntegrationTest {
                 .exchange().expectStatus().isNotFound();
 
         String traceId="00000000-0000-0000-0000-000000000001";
-        String parentSpanId="00000000-0000-0000-0000-000000000002";
+        String parentSpanId="00000000-0000-0000-00f0-67aa0ba902b7";
         String childSpanId="00000000-0000-0000-0000-000000000003";
         headers.set("X-Organization-Id",ids.organization());
         headers.set("Idempotency-Key","integration-checkout-parent");
@@ -66,8 +66,9 @@ class ApplicationIntegrationTest {
                 "operation","POST /orders","startedAt",Instant.now().minusSeconds(2).toString(),"durationMs",150,"statusCode",200);
         post("/api/telemetry/batches",Map.of("projectId",projectId,"spans",java.util.List.of(parent)),headers);
 
+        headers.set("traceparent","00-00000000000000000000000000000001-00f067aa0ba902b7-01");
         Map<String,Object> child=Map.of("spanId",childSpanId,"serviceId",serviceId,"endpointId",endpoint.get("id"),
-                "parentSpanId",parentSpanId,"operation","POST /payments","startedAt",Instant.now().toString(),
+                "operation","POST /payments","startedAt",Instant.now().toString(),
                 "durationMs",1200,"statusCode",503,"errorMessage","payment timeout");
         Map<String,Object> childBatch=Map.of("projectId",projectId,"spans",java.util.List.of(child));
         headers.set("Idempotency-Key","integration-checkout-payment");
