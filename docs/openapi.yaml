@@ -123,7 +123,7 @@ paths:
                     required: [spanId, serviceId, operation, startedAt, durationMs, statusCode]
                     properties:
                       spanId: {type: string, format: uuid}
-                      traceId: {type: [string, 'null'], format: uuid, description: Optional 128-bit trace identifier when no traceparent header is provided}
+                      traceId: {type: [string, 'null'], format: uuid, description: Optional 128-bit trace identifier; when traceparent is supplied it must match its trace ID}
                       serviceId: {type: string, format: uuid}
                       endpointId: {type: [string, 'null'], format: uuid}
                       parentSpanId: {type: [string, 'null'], format: uuid}
