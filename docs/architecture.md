@@ -47,4 +47,5 @@ Authentication returns a 24-hour HMAC-signed bearer token. Passwords use BCrypt.
 
 ## Data handling
 
-Telemetry batches require an idempotency key unique within an organization. Span and trace IDs are UUIDs, with W3C `traceparent` converted to the same 128-bit trace identifier when supplied. Telemetry is retained in PostgreSQL with time indexes. This learning/demo deployment has no automatic retention deletion yet; set a retention policy before collecting production traffic.
+Telemetry batches require an idempotency key unique within an organization. Span and trace IDs are UUIDs, with W3C `traceparent` parsed in the tracing package and converted to the stored 128-bit trace identifier. If a body trace ID and header trace ID are both present, they must match. `tracestate` is accepted only with a valid traceparent and retained with the trace. Telemetry is retained in PostgreSQL with time indexes. This learning/demo deployment has no automatic retention deletion yet; set a retention policy before collecting production traffic.
+
