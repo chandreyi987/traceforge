@@ -21,11 +21,11 @@ Requirements: Docker Desktop with Compose support.
 
 ```powershell
 Copy-Item .env.example .env
-# Edit .env and replace TRACEFORGE_AUTH_SECRET with a random value of at least 32 characters.
+# Edit .env: set a private DATABASE_PASSWORD and a random TRACEFORGE_AUTH_SECRET of at least 32 characters.
 docker compose up --build
 ```
 
-Open <http://localhost:3000>. PostgreSQL stays in the named `traceforge-pg` volume. To stop the stack, run `docker compose down`. To delete local database state too, run `docker compose down -v`.
+Open <http://localhost:3000>. The organization selector lists every workspace your account belongs to. PostgreSQL stays in the named `traceforge-pg` volume. To stop the stack, run `docker compose down`. To delete local database state too, run `docker compose down -v`.
 
 ## Run without Docker
 
