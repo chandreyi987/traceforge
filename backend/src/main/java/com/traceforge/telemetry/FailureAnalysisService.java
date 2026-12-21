@@ -25,18 +25,21 @@ public class FailureAnalysisService {
         Instant evaluatedAt=batch.stream().map(TelemetryController.SpanInput::startedAt).max(Comparator.naturalOrder()).orElse(Instant.now());
         List<AlertRule> severityRules=alertRules.findByProjectIdAndEnabledTrue(project.id);
         Set<UUID> currentIds=batch.stream().map(TelemetryController.SpanInput::spanId).collect(java.util.stream.Collectors.toSet());
-        List<TelemetryEvent> history=events.findByOrganizationIdAndObservedAtAfterOrderByObservedAt(organizationId,Instant.now().minus(Duration.ofDays(1)));
+        List<UUID> serviceIds=new ArrayList<>(byService.keySet());
+        Map<UUID,ServiceTelemetryAggregate> latencyStats=aggregate(events.aggregateWindow(organizationId,project.id,serviceIds,evaluatedAt.minusSeconds(latencyWindow),evaluatedAt));
+        Map<UUID,ServiceTelemetryAggregate> errorStats=aggregate(events.aggregateWindow(organizationId,project.id,serviceIds,evaluatedAt.minusSeconds(errorWindow),evaluatedAt));
+        Map<UUID,ServiceTelemetryAggregate> baselineStats=aggregate(events.aggregateBaseline(organizationId,project.id,serviceIds,evaluatedAt.minus(Duration.ofDays(1)),evaluatedAt.minusSeconds(latencyWindow),currentIds));
         Map<UUID,Signal> candidates=new HashMap<>();
         for(var entry:byService.entrySet()){
             List<TelemetryController.SpanInput> spans=entry.getValue();
-            List<TelemetryEvent> serviceHistory=history.stream().filter(e->e.projectId.equals(project.id)&&e.serviceId.equals(entry.getKey())).toList();
-            WindowStats latencyStats=windowStats(serviceHistory,spans,evaluatedAt.minusSeconds(latencyWindow),evaluatedAt);
-            WindowStats errorStats=windowStats(serviceHistory,spans,evaluatedAt.minusSeconds(errorWindow),evaluatedAt);
-            double avg=latencyStats.averageDurationMs();
-            double errorRate=errorStats.errorRate();
-            List<TelemetryEvent> prior=serviceHistory.stream().filter(e->!currentIds.contains(e.spanId)&&e.observedAt.isBefore(evaluatedAt.minusSeconds(latencyWindow))).toList();
-            double baseline=prior.stream().mapToLong(e->e.durationMs).average().orElse(latencyLimit);
-            boolean latency=avg>=latencyLimit||(prior.size()>=5&&avg>=baseline*2);
+            ServiceTelemetryAggregate latencyAggregate=latencyStats.get(entry.getKey());
+            ServiceTelemetryAggregate errorAggregate=errorStats.get(entry.getKey());
+            ServiceTelemetryAggregate prior=baselineStats.get(entry.getKey());
+            double avg=latencyAggregate==null?0:latencyAggregate.getAverageDurationMs();
+            double errorRate=errorAggregate==null||errorAggregate.getRequestCount()==0?0:(double)errorAggregate.getErrorCount()/errorAggregate.getRequestCount();
+            double baseline=prior==null?latencyLimit:prior.getAverageDurationMs();
+            long priorCount=prior==null?0:prior.getRequestCount();
+            boolean latency=avg>=latencyLimit||(priorCount>=5&&avg>=baseline*2);
             if(latency||errorRate>=errorLimit)candidates.put(entry.getKey(),new Signal(avg,errorRate,baseline,spans));
         }
         if(candidates.isEmpty())return List.of();
@@ -55,6 +58,7 @@ public class FailureAnalysisService {
         }
         return created;
     }
+    private Map<UUID,ServiceTelemetryAggregate> aggregate(List<ServiceTelemetryAggregate> rows){Map<UUID,ServiceTelemetryAggregate> result=new HashMap<>();rows.forEach(row->result.put(row.getServiceId(),row));return result;}
     /** Combines persisted observations and the accepted batch for one configured time window. */
     public static WindowStats windowStats(List<TelemetryEvent> history,List<TelemetryController.SpanInput> current,Instant from,Instant to){
         Map<UUID,Observation> observations=new LinkedHashMap<>();
