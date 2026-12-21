@@ -42,6 +42,9 @@ class ApplicationIntegrationTest {
                 .exchange().expectStatus().isUnauthorized();
         UUIDs ids=new UUIDs((String)owner.get("accessToken"),(String)owner.get("organizationId"));
         var headers=auth(ids.token());
+        var organizationList=http.get().uri("/api/organizations").headers(h->h.addAll(headers)).exchange()
+                .expectStatus().isOk().expectBody(new ParameterizedTypeReference<java.util.List<Object>>(){}).returnResult();
+        assertEquals(1,organizationList.getResponseBody().size());
         Map<String,Object> project=post("/api/organizations/"+ids.organization()+"/projects",Map.of("name","Checkout"),headers);
         String projectId=(String)project.get("id");
         Map<String,Object> order=post("/api/projects/"+projectId+"/services",Map.of("name","Order"),headers);
@@ -109,10 +112,14 @@ class ApplicationIntegrationTest {
                 .anyMatch(e->"SEVERITY_ESCALATED".equals(e.get("type"))));
         assertTrue(((java.util.List<?>)incident.get("evidence")).stream().map(e->(Map<?,?>)e)
                 .anyMatch(e->parentSpanId.equals(e.get("referenceId").toString())));
+        var metrics=http.get().uri("/api/organizations/"+ids.organization()+"/telemetry/summary")
+                .headers(h->h.addAll(headers)).exchange().expectStatus().isOk()
+                .expectBody(new ParameterizedTypeReference<Map<String,Object>>(){}).returnResult().getResponseBody();
+        assertEquals(3,((Number)metrics.get("requestCount")).intValue());
     }
 
     private Map<String,Object> register(String email){
-        return post("/api/auth/register",Map.of("email",email,"password","integration-password-123","organizationName","Test Org "+email),new HttpHeaders());
+        return post("/api/auth/register",Map.of("email",email,"password","integration-password-123","organizationName","Test Workspace"),new HttpHeaders());
     }
     private Map<String,Object> post(String path,Object body,HttpHeaders headers){return http.post().uri(path).headers(h->h.addAll(headers)).contentType(MediaType.APPLICATION_JSON).body(body).exchange().expectStatus().is2xxSuccessful().expectBody(new ParameterizedTypeReference<Map<String,Object>>(){}).returnResult().getResponseBody();}
     private HttpHeaders auth(String token){HttpHeaders headers=new HttpHeaders();headers.setBearerAuth(token);headers.setContentType(MediaType.APPLICATION_JSON);return headers;}
