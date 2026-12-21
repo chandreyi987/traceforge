@@ -44,6 +44,48 @@ paths:
     post:
       summary: Create a project
       responses: {'200': {description: Created project}}
+  /api/projects/{projectId}/services:
+    parameters:
+      - in: path
+        name: projectId
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: List services in a project
+      responses: {'200': {description: Service list}}
+    post:
+      summary: Register a service
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties: {name: {type: string, maxLength: 150}}
+      responses: {'200': {description: Registered service}}
+  /api/services/{serviceId}/endpoints:
+    parameters:
+      - in: path
+        name: serviceId
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: List registered endpoints for a service
+      responses: {'200': {description: Endpoint list}}
+    post:
+      summary: Register an endpoint
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, path]
+              properties:
+                method: {type: string, maxLength: 12}
+                path: {type: string, maxLength: 500}
+      responses: {'200': {description: Registered endpoint}}
   /api/telemetry/batches:
     post:
       summary: Ingest up to 500 spans idempotently
@@ -138,3 +180,4 @@ components:
       type: http
       scheme: bearer
       bearerFormat: TraceForge HMAC token
+
