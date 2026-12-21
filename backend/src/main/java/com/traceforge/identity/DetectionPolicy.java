@@ -1,0 +1,3 @@
+package com.traceforge.identity;
+import jakarta.persistence.*; import java.util.UUID;
+@Entity @Table(name="detection_policies",uniqueConstraints=@UniqueConstraint(columnNames={"project_id","signal"})) public class DetectionPolicy { @Id public UUID id=UUID.randomUUID(); @ManyToOne(optional=false) public Project project; @Column(nullable=false) public String signal; public double threshold; public int windowSeconds=60; public boolean enabled=true; protected DetectionPolicy(){} public DetectionPolicy(Project project,String signal,double threshold){this.project=project;this.signal=signal;this.threshold=threshold;} }

@@ -1,0 +1,3 @@
+package com.traceforge.telemetry;
+import jakarta.persistence.*; import java.time.Instant; import java.util.UUID;
+@Entity @Table(name="traces",indexes=@Index(name="ix_trace_org_time",columnList="organization_id,started_at")) public class TraceRecord { @Id public UUID traceId; public UUID organizationId; public Instant startedAt; @Column(length=512) public String tracestate; protected TraceRecord(){} public TraceRecord(UUID traceId,UUID organizationId,Instant startedAt){this(traceId,organizationId,startedAt,null);} public TraceRecord(UUID traceId,UUID organizationId,Instant startedAt,String tracestate){this.traceId=traceId;this.organizationId=organizationId;this.startedAt=startedAt;this.tracestate=tracestate;} }

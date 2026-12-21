@@ -1,0 +1,3 @@
+package com.traceforge.telemetry;
+import jakarta.persistence.*; import java.time.Instant; import java.util.UUID;
+@Entity @Table(name="telemetry_batches",uniqueConstraints=@UniqueConstraint(columnNames={"organization_id","idempotency_key"})) public class TelemetryBatch { @Id public UUID id=UUID.randomUUID(); public UUID organizationId; public String idempotencyKey; public int acceptedCount; public Instant receivedAt=Instant.now(); protected TelemetryBatch(){} public TelemetryBatch(UUID organizationId,String key,int count){this.organizationId=organizationId;idempotencyKey=key;acceptedCount=count;} }

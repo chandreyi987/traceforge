@@ -1,0 +1,3 @@
+package com.traceforge.identity;
+import jakarta.persistence.*; import java.util.UUID;
+@Entity @Table(name="organization_members",uniqueConstraints=@UniqueConstraint(columnNames={"organization_id","user_id"})) public class OrganizationMember { @Id public UUID id=UUID.randomUUID(); @ManyToOne(optional=false) public Organization organization; @ManyToOne(optional=false) public UserAccount user; @Enumerated(EnumType.STRING) @Column(nullable=false) public Role role; protected OrganizationMember(){} public OrganizationMember(Organization organization,UserAccount user,Role role){this.organization=organization;this.user=user;this.role=role;} }

@@ -1,0 +1,3 @@
+package com.traceforge.incidents;
+import jakarta.persistence.*; import java.time.Instant; import java.util.UUID;
+@Entity @Table(name="service_dependencies",uniqueConstraints=@UniqueConstraint(columnNames={"organization_id","project_id","caller_service_id","callee_service_id"})) public class ServiceDependency { @Id public UUID id=UUID.randomUUID(); public UUID organizationId,projectId,callerServiceId,calleeServiceId; public long observedCalls; public Instant lastObservedAt; protected ServiceDependency(){} public ServiceDependency(UUID organizationId,UUID projectId,UUID caller,UUID callee,Instant at){this.organizationId=organizationId;this.projectId=projectId;callerServiceId=caller;calleeServiceId=callee;observedCalls=1;lastObservedAt=at;} }

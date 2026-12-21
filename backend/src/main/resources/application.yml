@@ -1,0 +1,25 @@
+server:
+  port: ${PORT:8080}
+spring:
+  application:
+    name: traceforge-api
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/traceforge}
+    username: ${DATABASE_USERNAME:traceforge}
+    password: ${DATABASE_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+traceforge:
+  detection:
+    downtime-check-ms: ${TRACEFORGE_DETECTION_DOWNTIME_CHECK_MS:60000}
+  auth:
+    secret: ${TRACEFORGE_AUTH_SECRET}

@@ -116,4 +116,3 @@ Health probe: `GET /actuator/health`.
 - The deployment uses a development Compose configuration. TLS, secret management, telemetry retention, rate limiting, token revocation, and production deployment hardening need a separate pass.
 
 These boundaries are visible so the demo does not claim unfinished capabilities as production-ready features.
-

@@ -1,0 +1,140 @@
+openapi: 3.1.0
+info:
+  title: TraceForge API
+  version: 0.1.0
+servers:
+  - url: http://localhost:8080
+security:
+  - bearerAuth: []
+paths:
+  /api/auth/register:
+    post:
+      security: []
+      summary: Register a user and create an owner organization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, organizationName]
+              properties:
+                email: {type: string, format: email}
+                password: {type: string, minLength: 12}
+                organizationName: {type: string, maxLength: 100}
+      responses:
+        '200': {description: Bearer token and organization identifiers}
+        '400': {description: Validation failure}
+  /api/auth/login:
+    post:
+      security: []
+      summary: Authenticate a user
+      responses:
+        '200': {description: Bearer token and organization identifiers}
+        '400': {description: Invalid credentials}
+  /api/organizations/{organizationId}/projects:
+    parameters:
+      - in: path
+        name: organizationId
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      summary: List projects in an organization
+      responses: {'200': {description: Project list}}
+    post:
+      summary: Create a project
+      responses: {'200': {description: Created project}}
+  /api/telemetry/batches:
+    post:
+      summary: Ingest up to 500 spans idempotently
+      parameters:
+        - in: header
+          name: X-Organization-Id
+          required: true
+          schema: {type: string, format: uuid}
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {type: string, maxLength: 200}
+        - in: header
+          name: traceparent
+          required: false
+          schema: {type: string, example: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'}
+        - in: header
+          name: tracestate
+          required: false
+          schema: {type: string, maxLength: 512}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectId, spans]
+              properties:
+                projectId: {type: string, format: uuid}
+                spans:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [spanId, serviceId, operation, startedAt, durationMs, statusCode]
+                    properties:
+                      spanId: {type: string, format: uuid}
+                      traceId: {type: [string, 'null'], format: uuid, description: Optional 128-bit trace identifier when no traceparent header is provided}
+                      serviceId: {type: string, format: uuid}
+                      endpointId: {type: [string, 'null'], format: uuid}
+                      parentSpanId: {type: [string, 'null'], format: uuid}
+                      operation: {type: string}
+                      startedAt: {type: string, format: date-time}
+                      durationMs: {type: integer, minimum: 0}
+                      statusCode: {type: integer, minimum: 100, maximum: 599}
+                      errorMessage: {type: [string, 'null']}
+      responses:
+        '200': {description: Accepted batch and incident count}
+        '400': {description: Invalid batch or resource ownership}
+  /api/traces/{traceId}:
+    get:
+      summary: Read correlated spans for a trace
+      parameters:
+        - in: path
+          name: traceId
+          required: true
+          schema: {type: string, format: uuid}
+      responses: {'200': {description: Trace and ordered spans}}
+  /api/organizations/{organizationId}/incidents:
+    get:
+      summary: List an organization's incidents with evidence
+      parameters:
+        - in: path
+          name: organizationId
+          required: true
+          schema: {type: string, format: uuid}
+      responses: {'200': {description: Incident list}}
+  /api/projects/{projectId}/dependencies:
+    get:
+      summary: List observed directed service dependencies
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema: {type: string, format: uuid}
+      responses: {'200': {description: Service dependency edges}}
+  /api/demo/scenario:
+    post:
+      summary: Record a deterministic User → Order → Payment scenario
+      parameters:
+        - in: header
+          name: X-Organization-Id
+          required: true
+          schema: {type: string, format: uuid}
+        - in: query
+          name: degradePayment
+          schema: {type: boolean, default: false}
+      responses: {'200': {description: Trace ID and simulated result}}
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: TraceForge HMAC token

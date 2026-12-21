@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+set -eu
+VERSION=3.10.3
+BASE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)/.mvn/wrapper/dists/apache-maven-${VERSION}"
+if [ ! -x "$BASE/bin/mvn" ]; then
+  mkdir -p "$(dirname "$BASE")"
+  TMP="${TMPDIR:-/tmp}/apache-maven-${VERSION}.tar.gz"
+  curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${VERSION}/binaries/apache-maven-${VERSION}-bin.tar.gz" -o "$TMP"
+  tar -xzf "$TMP" -C "$(dirname "$BASE")"
+fi
+exec "$BASE/bin/mvn" "-Dmaven.repo.local=$(dirname "$BASE")/../../../m2repo" "$@"
