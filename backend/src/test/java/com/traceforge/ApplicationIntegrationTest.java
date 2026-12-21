@@ -37,6 +37,9 @@ class ApplicationIntegrationTest {
     @Test void ingestionIsOrganizationScopedAndIdempotent() {
         Map<String,Object> owner=register("owner@example.test");
         Map<String,Object> outsider=register("outsider@example.test");
+        http.post().uri("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("email","owner@example.test","password","incorrect-password-123"))
+                .exchange().expectStatus().isUnauthorized();
         UUIDs ids=new UUIDs((String)owner.get("accessToken"),(String)owner.get("organizationId"));
         var headers=auth(ids.token());
         Map<String,Object> project=post("/api/organizations/"+ids.organization()+"/projects",Map.of("name","Checkout"),headers);
