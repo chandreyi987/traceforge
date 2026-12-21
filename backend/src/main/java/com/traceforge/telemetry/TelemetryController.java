@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import com.traceforge.identity.*;
@@ -27,24 +28,45 @@ public class TelemetryController {
         Project project=projects.findById(body.projectId()).filter(p->p.organization.id.equals(organizationId)).orElseThrow(()->new NoSuchElementException("Project not found"));
         var existing=batches.findByOrganizationIdAndIdempotencyKey(organizationId,idempotencyKey);if(existing.isPresent())return Map.of("batchId",existing.get().id,"accepted",existing.get().acceptedCount,"duplicate",true);
         Map<UUID,SpanInput> payload=new HashMap<>();body.spans().forEach(x->payload.put(x.spanId(),x));
-        Map<UUID,UUID> serviceBySpan=new HashMap<>();
+        Map<UUID,UUID> traceIdsBySpan=new HashMap<>();
         for(SpanInput x:body.spans()){
             RegisteredService service=services.findById(x.serviceId()).filter(s->s.project.id.equals(project.id)).orElseThrow(()->new IllegalArgumentException("Every span service must belong to the selected project"));
             if(x.endpointId()!=null)endpoints.findById(x.endpointId()).filter(e->e.service.id.equals(service.id)).orElseThrow(()->new IllegalArgumentException("Every span endpoint must belong to its service"));
-            UUID traceId=traceId(traceContext,x.traceId(),x.spanId()); UUID parentService=serviceBySpan.get(x.parentSpanId());
-            if(parentService==null&&x.parentSpanId()!=null){SpanInput parent=payload.get(x.parentSpanId());if(parent!=null)parentService=parent.serviceId();}
+            UUID traceId=resolveTraceId(x,payload,traceContext,organizationId,project.id,traceIdsBySpan,new HashSet<>());
+            UUID parentService=null;
+            SpanInput parentInput=payload.get(x.parentSpanId());
+            if(parentInput!=null)parentService=parentInput.serviceId();
+            else if(x.parentSpanId()!=null){SpanRecord parent=spans.findById(x.parentSpanId()).orElse(null);if(parent!=null)parentService=parent.serviceId;}
             UUID callerService=parentService;
             if(callerService!=null&&!callerService.equals(service.id))dependencies.findByOrganizationIdAndProjectIdAndCallerServiceIdAndCalleeServiceId(organizationId,project.id,callerService,service.id).ifPresentOrElse(d->{d.observedCalls++;d.lastObservedAt=x.startedAt();dependencies.save(d);},()->dependencies.save(new ServiceDependency(organizationId,project.id,callerService,service.id,x.startedAt())));
-            serviceBySpan.put(x.spanId(),service.id);
+            traceIdsBySpan.put(x.spanId(),traceId);
             TraceRecord trace=traces.findById(traceId).orElseGet(()->traces.save(new TraceRecord(traceId,organizationId,x.startedAt(),traceState)));
             if(!trace.organizationId.equals(organizationId))throw new IllegalArgumentException("Trace ID is already assigned to another organization");
             spans.save(new SpanRecord(x.spanId(),traceId,x.parentSpanId(),organizationId,project.id,service.id,x.endpointId(),x.operation(),x.startedAt(),x.durationMs(),x.statusCode(),x.errorMessage()));
             events.save(new TelemetryEvent(organizationId,project.id,service.id,x.endpointId(),traceId,x.spanId(),x.startedAt(),x.durationMs(),x.statusCode(),x.errorMessage()));
         }
         batches.save(new TelemetryBatch(organizationId,idempotencyKey,body.spans().size()));
-        List<Incident> created=analysis.analyze(organizationId,project,body.spans());
-        return Map.of("accepted",body.spans().size(),"incidentsCreated",created.size(),"traceIds",body.spans().stream().map(s->traceId(traceContext,s.traceId(),s.spanId())).distinct().toList());
+        Map<UUID,SpanInput> correlatedSpans=new LinkedHashMap<>();
+        List<UUID> traceIds=new ArrayList<>(new HashSet<>(traceIdsBySpan.values()));
+        for(SpanRecord span:spans.findByOrganizationIdAndProjectIdAndTraceIdInOrderByStartedAtDesc(organizationId,project.id,traceIds,PageRequest.of(0,5000)))correlatedSpans.put(span.spanId,toInput(span));
+        body.spans().forEach(span->correlatedSpans.put(span.spanId(),span));
+        List<Incident> created=analysis.analyze(organizationId,project,new ArrayList<>(correlatedSpans.values()));
+        return Map.of("accepted",body.spans().size(),"incidentsCreated",created.size(),"traceIds",new HashSet<>(traceIdsBySpan.values()));
     }
-    private UUID traceId(W3CTraceContext context,UUID supplied,UUID span){if(context!=null&&supplied!=null&&!context.traceId().equals(supplied))throw new IllegalArgumentException("traceparent trace ID does not match the span traceId");if(supplied!=null)return supplied;if(context!=null)return context.traceId();return UUID.nameUUIDFromBytes(span.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+    private UUID resolveTraceId(SpanInput span,Map<UUID,SpanInput> payload,W3CTraceContext context,UUID organizationId,UUID projectId,Map<UUID,UUID> resolved,Set<UUID> resolving){
+        UUID existing=resolved.get(span.spanId());if(existing!=null)return existing;
+        if(!resolving.add(span.spanId()))throw new IllegalArgumentException("Span parent relationships cannot contain a cycle");
+        UUID parentTraceId=null;
+        if(span.parentSpanId()!=null){
+            SpanInput parentInput=payload.get(span.parentSpanId());
+            if(parentInput!=null)parentTraceId=resolveTraceId(parentInput,payload,context,organizationId,projectId,resolved,resolving);
+            else {SpanRecord parent=spans.findById(span.parentSpanId()).orElse(null);if(parent!=null){if(!parent.organizationId.equals(organizationId)||!parent.projectId.equals(projectId))throw new IllegalArgumentException("A parent span must belong to the same organization and project");parentTraceId=parent.traceId;}}
+        }
+        UUID result=span.traceId()!=null?span.traceId():context!=null?context.traceId():parentTraceId!=null?parentTraceId:UUID.nameUUIDFromBytes(span.spanId().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if(context!=null&&span.traceId()!=null&&!context.traceId().equals(span.traceId()))throw new IllegalArgumentException("traceparent trace ID does not match the span traceId");
+        if(parentTraceId!=null&&!parentTraceId.equals(result))throw new IllegalArgumentException("A child span must use the same trace ID as its parent");
+        resolving.remove(span.spanId());resolved.put(span.spanId(),result);return result;
+    }
+    private SpanInput toInput(SpanRecord span){return new SpanInput(span.spanId,span.traceId,span.serviceId,span.endpointId,span.parentSpanId,span.operation,span.startedAt,span.durationMs,span.statusCode,span.errorMessage);}
 }
 
