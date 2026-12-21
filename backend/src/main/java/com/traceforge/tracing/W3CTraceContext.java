@@ -4,6 +4,11 @@ import java.util.UUID;
 
 /** Parsed W3C Trace Context carried by an incoming request. */
 public record W3CTraceContext(UUID traceId, String parentSpanId, int traceFlags, String traceState) {
+    /** Embeds the W3C 64-bit span ID in the low 64 bits of TraceForge's UUID span key. */
+    public UUID storageParentSpanId() {
+        return UUID.fromString("00000000-0000-0000-" + parentSpanId.substring(0, 4) + "-" + parentSpanId.substring(4));
+    }
+
     public static W3CTraceContext parse(String traceParent, String traceState) {
         if (traceState != null && traceState.length() > 512) {
             throw new IllegalArgumentException("tracestate must not exceed 512 characters");
