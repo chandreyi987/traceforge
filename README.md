@@ -111,9 +111,9 @@ Health probe: `GET /actuator/health`.
 
 - Organization membership is checked for organization-scoped reads and writes. Owners and admins can modify registry resources; only owners can add admins. Incident acknowledgement/resolution is available to organization members.
 - Batch ingestion and latency/error threshold evaluation are synchronous. Detection windows combine persisted recent events with the incoming trace batch; historical latency comparison uses the prior day after five observations. Alert rules map observed latency/error values to severity. A scheduled monitor checks registered services for missing telemetry against each project's downtime policy and opens a deduplicated downtime-suspicion incident with silence evidence. Telemetry silence can also mean an uninstrumented or idle service, so the incident is not proof of process failure.
+- Active incidents are reused for the same root service, severity can escalate as evidence strengthens, and evidence references are unique per incident to avoid repeats when stored trace context is reloaded.
 - Trace parent/child links and service dependencies are persisted across ingestion batches. Root-cause ranking loads at most 5,000 recent spans across the current batch's traces and uses a transparent heuristic based on a slow/erroring service and its correlated children, not a causal proof. Trace lookup returns at most 1,000 recent spans per trace.
 - The first W3C integration reads `traceparent` and retains `tracestate`; full OTLP protobuf/JSON protocol support and SDK auto-instrumentation are not yet implemented.
 - The deployment uses a development Compose configuration. TLS, secret management, telemetry retention, rate limiting, token revocation, and production deployment hardening need a separate pass.
 
 These boundaries are visible so the demo does not claim unfinished capabilities as production-ready features.
-
