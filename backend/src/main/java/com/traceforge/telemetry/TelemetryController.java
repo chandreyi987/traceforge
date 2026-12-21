@@ -19,7 +19,7 @@ public class TelemetryController {
     private final SpanRepository spans; private final TraceRepository traces; private final EventRepository events; private final BatchRepository batches;
     private final DependencyRepository dependencies; private final FailureAnalysisService analysis; private final CurrentUser current;
     TelemetryController(ProjectRepository p,MembershipRepository m,RegisteredServiceRepository s,EndpointRepository endpoints,SpanRepository spans,TraceRepository traces,EventRepository events,BatchRepository batches,DependencyRepository deps,FailureAnalysisService analysis,CurrentUser c){projects=p;members=m;services=s;this.endpoints=endpoints;this.spans=spans;this.traces=traces;this.events=events;this.batches=batches;dependencies=deps;this.analysis=analysis;current=c;}
-    public record SpanInput(@NotNull UUID spanId,UUID traceId,@NotNull UUID serviceId,UUID endpointId,UUID parentSpanId,@NotBlank String operation,@NotNull Instant startedAt,@Min(0) long durationMs,@Min(100) @Max(599) int statusCode,String errorMessage){}
+    public record SpanInput(@NotNull UUID spanId,UUID traceId,@NotNull UUID serviceId,UUID endpointId,UUID parentSpanId,@NotBlank String operation,@NotNull Instant startedAt,@NotNull @Min(0) Long durationMs,@NotNull @Min(100) @Max(599) Integer statusCode,String errorMessage){}
     record BatchInput(@NotNull UUID projectId,@NotEmpty @Size(max=500) List<@Valid SpanInput> spans){}
     @PostMapping("/batches") @Transactional Object ingest(@RequestHeader("X-Organization-Id") UUID organizationId,@RequestHeader("Idempotency-Key") String idempotencyKey,@Valid @RequestBody BatchInput body,HttpServletRequest request){
         if(idempotencyKey.isBlank()||idempotencyKey.length()>200)throw new IllegalArgumentException("Idempotency-Key must contain 1 to 200 characters");
@@ -73,4 +73,3 @@ public class TelemetryController {
     private UUID parentSpanId(SpanInput span,W3CTraceContext context){return span.parentSpanId()!=null?span.parentSpanId():context==null?null:context.storageParentSpanId();}
     private SpanInput toInput(SpanRecord span){return new SpanInput(span.spanId,span.traceId,span.serviceId,span.endpointId,span.parentSpanId,span.operation,span.startedAt,span.durationMs,span.statusCode,span.errorMessage);}
 }
-
