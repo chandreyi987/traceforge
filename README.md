@@ -1,5 +1,7 @@
 # TraceForge
 
+![TraceForge CI](https://github.com/chandreyi987/traceforge/actions/workflows/ci.yml/badge.svg)
+
 TraceForge is a Java backend monitoring and failure intelligence portfolio project. It collects service spans, preserves trace relationships, detects slow/erroring services, and opens incidents with concrete evidence. Its React dashboard reads real stored measurements; the optional demo scenario writes clearly simulated User → Order → Payment spans so the incident path can be exercised locally.
 
 > This is a local development and portfolio system. The initial authentication token design and synchronous detection path are deliberately small and should not be used to protect a public production deployment without a security and load review.
