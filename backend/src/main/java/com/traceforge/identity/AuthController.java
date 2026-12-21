@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.*;
 import com.traceforge.security.TokenService;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,9 +26,10 @@ class AuthController {
         return new AuthResult(tokens.issue(user.id,email),user.id,email,org.id,org.name);
     }
     @PostMapping("/login") AuthResult login(@Valid @RequestBody Login request) {
-        UserAccount user=users.findByEmailIgnoreCase(request.email().trim()).orElseThrow(()->new IllegalArgumentException("Invalid email or password"));
-        if(!passwords.matches(request.password(),user.passwordHash)) throw new IllegalArgumentException("Invalid email or password");
+        UserAccount user=users.findByEmailIgnoreCase(request.email().trim()).orElseThrow(()->new BadCredentialsException("Invalid email or password"));
+        if(!passwords.matches(request.password(),user.passwordHash)) throw new BadCredentialsException("Invalid email or password");
         OrganizationMember member=members.findByUserId(user.id).stream().findFirst().orElseThrow(()->new IllegalArgumentException("User has no organization membership"));
         return new AuthResult(tokens.issue(user.id,user.email),user.id,user.email,member.organization.id,member.organization.name);
     }
 }
+
