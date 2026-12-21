@@ -43,6 +43,10 @@ class ApplicationIntegrationTest {
         String projectId=(String)project.get("id");
         Map<String,Object> service=post("/api/projects/"+projectId+"/services",Map.of("name","Payment"),headers);
         String serviceId=(String)service.get("id");
+        Map<String,Object> endpoint=post("/api/services/"+serviceId+"/endpoints",Map.of("method","POST","path","/payments"),headers);
+        var endpointList=http.get().uri("/api/services/"+serviceId+"/endpoints").headers(h->h.addAll(headers)).exchange()
+                .expectStatus().isOk().expectBody(new ParameterizedTypeReference<java.util.List<Object>>(){}).returnResult();
+        assertEquals(1,endpointList.getResponseBody().size());
 
         var foreignHeaders=auth((String)outsider.get("accessToken"));
         http.get().uri("/api/organizations/"+ids.organization()+"/projects").headers(h->h.addAll(foreignHeaders))
@@ -50,7 +54,7 @@ class ApplicationIntegrationTest {
 
         String traceId="00000000-0000-0000-0000-000000000001";
         String spanId="00000000-0000-0000-0000-000000000002";
-        Map<String,Object> span=Map.of("spanId",spanId,"traceId",traceId,"serviceId",serviceId,
+        Map<String,Object> span=Map.of("spanId",spanId,"traceId",traceId,"serviceId",serviceId,"endpointId",endpoint.get("id"),
                 "operation","POST /payments","startedAt",Instant.now().toString(),"durationMs",1200,
                 "statusCode",200);
         Map<String,Object> batch=Map.of("projectId",projectId,"spans",java.util.List.of(span));
