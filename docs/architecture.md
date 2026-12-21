@@ -35,9 +35,11 @@ erDiagram
 
 ## Failure hypothesis
 
-The detector evaluates each accepted batch by service. A service becomes a candidate if its batch mean duration reaches a project detection policy (default 1,000 ms), at least 25% of spans return HTTP 5xx, or its mean is twice a prior one-day mean with at least five historical observations. Project alert rules map latency/error values to severity. If a parent service is slow alongside an anomalous child, the child is ranked as the more likely source and related spans are attached as affected evidence. The diagnosis explicitly describes a hypothesis.
+The detector evaluates recent persisted observations in each configured window together with the current accepted batch, deduplicated by span ID. A service becomes a candidate if its window mean duration reaches a project detection policy (default 1,000 ms), at least 25% of spans return HTTP 5xx, or its mean is twice a prior one-day mean with at least five historical observations. Project alert rules map latency/error values to severity. If a parent service is slow alongside an anomalous child, the child is ranked as the more likely source and related spans are attached as affected evidence. The diagnosis explicitly describes a hypothesis.
 
 A separate scheduled monitor checks each registered service's latest telemetry timestamp against its project downtime policy (default 300 seconds). It opens one active downtime-suspicion incident per service and records the silence interval as evidence. A lack of telemetry may indicate an idle or uninstrumented process, so this is an operational signal rather than proof that a process is down.
+
+When a batch includes a child span whose parent was stored in an earlier batch, ingestion validates tenant/project and trace consistency, records the dependency edge, and loads at most 5,000 recent spans across the batch's traces for failure correlation. If an untraced child has a stored parent and no explicit trace ID, it inherits the parent's trace ID. Trace lookup is capped at 1,000 recent spans per trace to bound query size.
 
 The demo is intentionally deterministic: it creates User, Order and Payment service records and writes correlated spans through the same telemetry storage path. The degraded run assigns a 4.5 second / 503 Payment span and a slow Order parent span. Demo metrics are labelled as simulated; the dashboard otherwise queries stored telemetry.
 
@@ -47,5 +49,5 @@ Authentication returns a 24-hour HMAC-signed bearer token. Passwords use BCrypt.
 
 ## Data handling
 
-Telemetry batches require an idempotency key unique within an organization. Span and trace IDs are UUIDs, with W3C `traceparent` parsed in the tracing package and converted to the stored 128-bit trace identifier. If a body trace ID and header trace ID are both present, they must match. `tracestate` is accepted only with a valid traceparent and retained with the trace. Telemetry is retained in PostgreSQL with time indexes. This learning/demo deployment has no automatic retention deletion yet; set a retention policy before collecting production traffic.
+Telemetry batches require an idempotency key unique within an organization. Span and trace IDs are UUIDs, with W3C `traceparent` parsed in the tracing package and converted to the stored 128-bit trace identifier. If a body trace ID and header trace ID are both present, they must match. `tracestate` is accepted only with a valid traceparent and retained with the trace. Detection uses PostgreSQL grouped aggregates for latency/error windows and baselines, supported by project/service/time indexes, instead of loading a project's full event history into application memory. This learning/demo deployment has no automatic retention deletion yet; set a retention policy before collecting production traffic.
 
