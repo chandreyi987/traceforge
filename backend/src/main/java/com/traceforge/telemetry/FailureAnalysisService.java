@@ -28,13 +28,16 @@ public class FailureAnalysisService {
         List<TelemetryEvent> history=events.findByOrganizationIdAndObservedAtAfterOrderByObservedAt(organizationId,Instant.now().minus(Duration.ofDays(1)));
         Map<UUID,Signal> candidates=new HashMap<>();
         for(var entry:byService.entrySet()){
-            List<TelemetryController.SpanInput> spans=entry.getValue();List<TelemetryController.SpanInput> latencyWindowSpans=spans.stream().filter(s->!s.startedAt().isBefore(evaluatedAt.minusSeconds(latencyWindow))).toList();List<TelemetryController.SpanInput> errorWindowSpans=spans.stream().filter(s->!s.startedAt().isBefore(evaluatedAt.minusSeconds(errorWindow))).toList();
-            double avg=latencyWindowSpans.stream().mapToLong(TelemetryController.SpanInput::durationMs).average().orElse(0);
-            double errorRate=(double)errorWindowSpans.stream().filter(s->s.statusCode()>=500).count()/Math.max(1,errorWindowSpans.size());
-            List<TelemetryEvent> prior=history.stream().filter(e->e.serviceId.equals(entry.getKey())&&!currentIds.contains(e.spanId)).toList();
+            List<TelemetryController.SpanInput> spans=entry.getValue();
+            List<TelemetryEvent> serviceHistory=history.stream().filter(e->e.projectId.equals(project.id)&&e.serviceId.equals(entry.getKey())).toList();
+            WindowStats latencyStats=windowStats(serviceHistory,spans,evaluatedAt.minusSeconds(latencyWindow),evaluatedAt);
+            WindowStats errorStats=windowStats(serviceHistory,spans,evaluatedAt.minusSeconds(errorWindow),evaluatedAt);
+            double avg=latencyStats.averageDurationMs();
+            double errorRate=errorStats.errorRate();
+            List<TelemetryEvent> prior=serviceHistory.stream().filter(e->!currentIds.contains(e.spanId)&&e.observedAt.isBefore(evaluatedAt.minusSeconds(latencyWindow))).toList();
             double baseline=prior.stream().mapToLong(e->e.durationMs).average().orElse(latencyLimit);
             boolean latency=avg>=latencyLimit||(prior.size()>=5&&avg>=baseline*2);
-            if(latency||errorRate>=errorLimit){double score=(avg/Math.max(1,baseline))+(errorRate/Math.max(.01,errorLimit));candidates.put(entry.getKey(),new Signal(avg,errorRate,baseline,score,spans));}
+            if(latency||errorRate>=errorLimit)candidates.put(entry.getKey(),new Signal(avg,errorRate,baseline,spans));
         }
         if(candidates.isEmpty())return List.of();
         // If a slow parent has an anomalous child, treat the parent as affected and prefer the deepest suspect.
@@ -52,6 +55,18 @@ public class FailureAnalysisService {
         }
         return created;
     }
+    /** Combines persisted observations and the accepted batch for one configured time window. */
+    public static WindowStats windowStats(List<TelemetryEvent> history,List<TelemetryController.SpanInput> current,Instant from,Instant to){
+        Map<UUID,Observation> observations=new LinkedHashMap<>();
+        for(TelemetryEvent e:history)if(!e.observedAt.isBefore(from)&&!e.observedAt.isAfter(to))observations.put(e.spanId,new Observation(e.spanId,e.observedAt,e.durationMs,e.statusCode));
+        for(TelemetryController.SpanInput s:current)if(!s.startedAt().isBefore(from)&&!s.startedAt().isAfter(to))observations.put(s.spanId(),new Observation(s.spanId(),s.startedAt(),s.durationMs(),s.statusCode()));
+        double average=observations.values().stream().mapToLong(Observation::durationMs).average().orElse(0);
+        long errors=observations.values().stream().filter(o->o.statusCode()>=500).count();
+        return new WindowStats(observations.size(),average,observations.isEmpty()?0:(double)errors/observations.size());
+    }
+    public record WindowStats(int requestCount,double averageDurationMs,double errorRate){}
+    private record Observation(UUID spanId,Instant observedAt,long durationMs,int statusCode){}
     public static Set<UUID> likelyRootCandidates(List<TelemetryController.SpanInput> spans,Set<UUID> anomalousServices){Map<UUID,UUID> serviceBySpan=new HashMap<>();Map<UUID,TelemetryController.SpanInput> bySpan=new HashMap<>();spans.forEach(s->{serviceBySpan.put(s.spanId(),s.serviceId());bySpan.put(s.spanId(),s);});Set<UUID> affectedParents=new HashSet<>();for(TelemetryController.SpanInput span:spans){UUID parent=span.parentSpanId();while(parent!=null){UUID parentService=serviceBySpan.get(parent);if(parentService==null)break;if(!parentService.equals(span.serviceId())&&anomalousServices.contains(span.serviceId()))affectedParents.add(parentService);TelemetryController.SpanInput parentSpan=bySpan.get(parent);parent=parentSpan==null?null:parentSpan.parentSpanId();}}Set<UUID> roots=new HashSet<>(anomalousServices);roots.removeAll(affectedParents);return roots.isEmpty()?new HashSet<>(anomalousServices):roots;}
-    private record Signal(double latencyMs,double errorRate,double baselineMs,double score,List<TelemetryController.SpanInput> spans){}
+    private record Signal(double latencyMs,double errorRate,double baselineMs,List<TelemetryController.SpanInput> spans){}
 }
+
