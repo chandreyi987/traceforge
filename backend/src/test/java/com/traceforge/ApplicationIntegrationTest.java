@@ -4,14 +4,21 @@ import com.traceforge.identity.OrganizationRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.*;
+import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.junit.jupiter.api.BeforeEach;
+import java.time.Instant;
+import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers(disabledWithoutDocker = true)
 class ApplicationIntegrationTest {
     @Container static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.7");
@@ -19,7 +26,52 @@ class ApplicationIntegrationTest {
         registry.add("spring.datasource.url", postgres::getJdbcUrl);
         registry.add("spring.datasource.username", postgres::getUsername);
         registry.add("spring.datasource.password", postgres::getPassword);
+        registry.add("traceforge.auth.secret", () -> "integration-test-secret-long-enough-for-hmac");
     }
     @Autowired OrganizationRepository organizations;
-    @Test void springBootStartsAgainstMigratedPostgresSchema() { assertNotNull(organizations); assertEquals(0, organizations.count()); }
+    @LocalServerPort int port;
+    RestTestClient http;
+    @BeforeEach void createHttpClient(){http=RestTestClient.bindToServer().baseUrl("http://localhost:"+port).build();}
+    @Test void springBootStartsAgainstMigratedPostgresSchema() { assertNotNull(organizations.findAll()); }
+
+    @Test void ingestionIsOrganizationScopedAndIdempotent() {
+        Map<String,Object> owner=register("owner@example.test");
+        Map<String,Object> outsider=register("outsider@example.test");
+        UUIDs ids=new UUIDs((String)owner.get("accessToken"),(String)owner.get("organizationId"));
+        var headers=auth(ids.token());
+        Map<String,Object> project=post("/api/organizations/"+ids.organization()+"/projects",Map.of("name","Checkout"),headers);
+        String projectId=(String)project.get("id");
+        Map<String,Object> service=post("/api/projects/"+projectId+"/services",Map.of("name","Payment"),headers);
+        String serviceId=(String)service.get("id");
+
+        var foreignHeaders=auth((String)outsider.get("accessToken"));
+        http.get().uri("/api/organizations/"+ids.organization()+"/projects").headers(h->h.addAll(foreignHeaders))
+                .exchange().expectStatus().isNotFound();
+
+        String traceId="00000000-0000-0000-0000-000000000001";
+        String spanId="00000000-0000-0000-0000-000000000002";
+        Map<String,Object> span=Map.of("spanId",spanId,"traceId",traceId,"serviceId",serviceId,
+                "operation","POST /payments","startedAt",Instant.now().toString(),"durationMs",1200,
+                "statusCode",200);
+        Map<String,Object> batch=Map.of("projectId",projectId,"spans",java.util.List.of(span));
+        headers.set("X-Organization-Id",ids.organization());
+        headers.set("Idempotency-Key","integration-checkout-1");
+        Map<String,Object> accepted=post("/api/telemetry/batches",batch,headers);
+        assertEquals(1,((Number)accepted.get("accepted")).intValue());
+        Map<String,Object> repeated=post("/api/telemetry/batches",batch,headers);
+        assertEquals(Boolean.TRUE,repeated.get("duplicate"));
+
+        var incidentResult=http.get().uri("/api/organizations/"+ids.organization()+"/incidents")
+                .headers(h->h.addAll(auth(ids.token()))).exchange()
+                .expectStatus().isOk().expectBody(new ParameterizedTypeReference<java.util.List<Object>>(){}).returnResult();
+        assertEquals(1,incidentResult.getResponseBody().size());
+    }
+
+    private Map<String,Object> register(String email){
+        return post("/api/auth/register",Map.of("email",email,"password","integration-password-123","organizationName","Test Org "+email),new HttpHeaders());
+    }
+    private Map<String,Object> post(String path,Object body,HttpHeaders headers){return http.post().uri(path).headers(h->h.addAll(headers)).contentType(MediaType.APPLICATION_JSON).body(body).exchange().expectStatus().is2xxSuccessful().expectBody(new ParameterizedTypeReference<Map<String,Object>>(){}).returnResult().getResponseBody();}
+    private HttpHeaders auth(String token){HttpHeaders headers=new HttpHeaders();headers.setBearerAuth(token);headers.setContentType(MediaType.APPLICATION_JSON);return headers;}
+    private record UUIDs(String token,String organization){}
 }
+
