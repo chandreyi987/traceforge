@@ -5,6 +5,16 @@ public interface EventRepository extends JpaRepository<TelemetryEvent,UUID>{
     Optional<TelemetryEvent> findFirstByOrganizationIdAndProjectIdAndServiceIdOrderByObservedAtDesc(UUID organizationId,UUID projectId,UUID serviceId);
 
     @Query(value="""
+        SELECT date_trunc('hour', observed_at) + floor(extract(minute FROM observed_at) / 5) * interval '5 minutes' AS \"bucketTime\",
+               AVG(duration_ms) AS \"averageLatencyMs\", COUNT(*) AS \"requestCount\",
+               COUNT(*) FILTER (WHERE status_code >= 500) AS \"errorCount\"
+        FROM telemetry_events
+        WHERE organization_id = :organizationId AND observed_at >= :since
+        GROUP BY 1 ORDER BY 1
+        """, nativeQuery=true)
+    List<TelemetryBucket> summarizeOrganization(@Param("organizationId") UUID organizationId,@Param("since") Instant since);
+
+    @Query(value="""
         SELECT service_id AS "serviceId", AVG(duration_ms) AS "averageDurationMs", COUNT(*) AS "requestCount",
                COUNT(*) FILTER (WHERE status_code >= 500) AS "errorCount"
         FROM telemetry_events
@@ -30,4 +40,3 @@ public interface EventRepository extends JpaRepository<TelemetryEvent,UUID>{
             @Param("from") Instant from, @Param("to") Instant to,
             @Param("excludedSpanIds") Collection<UUID> excludedSpanIds);
 }
-
