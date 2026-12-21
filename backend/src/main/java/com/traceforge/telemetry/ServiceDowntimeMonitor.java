@@ -51,9 +51,9 @@ public class ServiceDowntimeMonitor {
             Incident incident = incidents.save(new Incident(project.organization.id, project.id, service.id,
                     severity, service.name + " telemetry missing", service.name + " has not reported telemetry for "
                     + silence + " seconds. This is a downtime suspicion based on telemetry silence.", 0.65, lastSeen));
-            evidence.save(new IncidentEvidence(incident.id, "DOWNTIME", service.id,
+            evidence.insertIfAbsent(java.util.UUID.randomUUID(), incident.id, "DOWNTIME", service.id,
                     "No telemetry was observed for this registered service during the configured downtime interval.",
-                    silence, thresholdSeconds, now));
+                    silence, thresholdSeconds, now);
             incidentEvents.save(new IncidentEvent(incident.id, null, "DETECTED", "Scheduled telemetry silence check"));
         }
     }
