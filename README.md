@@ -21,6 +21,7 @@ Requirements: Docker Desktop with Compose support.
 
 ```powershell
 Copy-Item .env.example .env
+# Edit .env and replace TRACEFORGE_AUTH_SECRET with a random value of at least 32 characters.
 docker compose up --build
 ```
 
@@ -83,8 +84,8 @@ Ingest span batches with `POST /api/telemetry/batches`, `X-Organization-Id`, and
 | `PORT` | `8080` | HTTP server port |
 | `DATABASE_URL` | local PostgreSQL URL | JDBC URL |
 | `DATABASE_USERNAME` | `traceforge` | Database user |
-| `DATABASE_PASSWORD` | `traceforge-dev-only` | Local development password; change outside local development |
-| `TRACEFORGE_AUTH_SECRET` | local-only development value | HMAC signing key, minimum 32 bytes |
+| `DATABASE_PASSWORD` | required | Local database password; set in `.env` and keep it private |
+| `TRACEFORGE_AUTH_SECRET` | required | HMAC signing key, minimum 32 characters; set locally and never commit a real key |
 | `TRACEFORGE_DETECTION_DOWNTIME_CHECK_MS` | `60000` | How often the scheduled service telemetry-silence monitor runs |
 
 No real credentials belong in Git. Copy `.env.example` and change its values for local use.
