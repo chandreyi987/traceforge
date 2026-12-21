@@ -137,13 +137,13 @@ paths:
         '400': {description: Invalid batch or resource ownership}
   /api/traces/{traceId}:
     get:
-      summary: Read correlated spans for a trace
+      summary: Read up to 1,000 most recent correlated spans for a trace
       parameters:
         - in: path
           name: traceId
           required: true
           schema: {type: string, format: uuid}
-      responses: {'200': {description: Trace and ordered spans}}
+      responses: {'200': {description: Trace and ordered spans, capped at 1,000 spans}}
   /api/organizations/{organizationId}/incidents:
     get:
       summary: List an organization's incidents with evidence
