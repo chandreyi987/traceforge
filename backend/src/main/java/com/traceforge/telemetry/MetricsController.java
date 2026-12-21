@@ -1,15 +1,47 @@
 package com.traceforge.telemetry;
 
 import jakarta.servlet.http.HttpServletRequest;
-import java.time.*;
-import java.util.*;
-import org.springframework.web.bind.annotation.*;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 import com.traceforge.identity.MembershipRepository;
 import com.traceforge.shared.CurrentUser;
 
-@RestController @RequestMapping("/api/organizations/{organizationId}/telemetry")
+@RestController
+@RequestMapping("/api/organizations/{organizationId}/telemetry")
 class MetricsController {
-    private final EventRepository events; private final MembershipRepository members; private final CurrentUser current;
-    MetricsController(EventRepository events,MembershipRepository members,CurrentUser current){this.events=events;this.members=members;this.current=current;}
-    @GetMapping("/summary") Object summary(@PathVariable UUID organizationId,HttpServletRequest request){if(members.findByOrganizationIdAndUserId(organizationId,current.id(request)).isEmpty())throw new NoSuchElementException("Organization not found");Instant since=Instant.now().minus(Duration.ofHours(1));List<TelemetryEvent> all=events.findByOrganizationIdAndObservedAtAfterOrderByObservedAt(organizationId,since);Map<Long,List<TelemetryEvent>> buckets=new TreeMap<>();for(TelemetryEvent e:all){long k=(e.observedAt.toEpochMilli()/300000)*300000;buckets.computeIfAbsent(k,x->new ArrayList<>()).add(e);}List<?> points=buckets.entrySet().stream().map(x->{List<TelemetryEvent> es=x.getValue();return Map.of("time",Instant.ofEpochMilli(x.getKey()).toString(),"latencyMs",es.stream().mapToLong(v->v.durationMs).average().orElse(0),"requests",es.size(),"errors",es.stream().filter(v->v.statusCode>=500).count());}).toList();double avg=all.stream().mapToLong(e->e.durationMs).average().orElse(0);long failures=all.stream().filter(e->e.statusCode>=500).count();return Map.of("windowMinutes",60,"requestCount",all.size(),"averageLatencyMs",avg,"errorRate",all.isEmpty()?0:(double)failures/all.size(),"points",points);}
+    private final EventRepository events;
+    private final MembershipRepository members;
+    private final CurrentUser current;
+
+    MetricsController(EventRepository events, MembershipRepository members, CurrentUser current) {
+        this.events = events;
+        this.members = members;
+        this.current = current;
+    }
+
+    @GetMapping("/summary")
+    Object summary(@PathVariable java.util.UUID organizationId, HttpServletRequest request) {
+        if (members.findByOrganizationIdAndUserId(organizationId, current.id(request)).isEmpty()) {
+            throw new java.util.NoSuchElementException("Organization not found");
+        }
+        List<TelemetryBucket> buckets = events.summarizeOrganization(organizationId,
+                Instant.now().minus(Duration.ofHours(1)));
+        long requests = buckets.stream().mapToLong(TelemetryBucket::getRequestCount).sum();
+        long errors = buckets.stream().mapToLong(TelemetryBucket::getErrorCount).sum();
+        double average = requests == 0 ? 0 : buckets.stream()
+                .mapToDouble(b -> b.getAverageLatencyMs() * b.getRequestCount()).sum() / requests;
+        List<?> points = buckets.stream().map(b -> Map.of(
+                "time", b.getBucketTime().toString(),
+                "latencyMs", b.getAverageLatencyMs(),
+                "requests", b.getRequestCount(),
+                "errors", b.getErrorCount())).toList();
+        return Map.of("windowMinutes", 60, "requestCount", requests, "averageLatencyMs", average,
+                "errorRate", requests == 0 ? 0 : (double) errors / requests, "points", points);
+    }
 }
