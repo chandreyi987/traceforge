@@ -73,7 +73,7 @@ Content-Type: application/json
 {"email":"dev@example.com","password":"a-long-local-password","organizationName":"Example Engineering"}
 ```
 
-The response contains `accessToken`, `userId`, and `organizationId`. Send `Authorization: Bearer <accessToken>` on authenticated calls. Create a project with `POST /api/organizations/{organizationId}/projects`, then create a service with `POST /api/projects/{projectId}/services`. Owners and admins can add organization members and manage registry resources; members can read and investigate telemetry and incidents.
+The response contains `accessToken`, `userId`, and `organizationId`. Send `Authorization: Bearer <accessToken>` on authenticated calls. Create a project with `POST /api/organizations/{organizationId}/projects`, then create a service with `POST /api/projects/{projectId}/services`, then register routes with `POST /api/services/{serviceId}/endpoints`. Owners and admins can add organization members and manage registry resources; members can read and investigate telemetry and incidents.
 
 Ingest span batches with `POST /api/telemetry/batches`, `X-Organization-Id`, and a unique `Idempotency-Key` header. The body contains a project ID and up to 500 spans; each span needs IDs, service, operation, timestamp, duration, and HTTP status. A W3C `traceparent` header supplies the 128-bit trace ID; alternatively a span can carry a `traceId`. `tracestate` is retained on the trace. Repeating a batch key returns a duplicate acknowledgement without creating duplicate rows. See the OpenAPI document for the full shape.
 
@@ -116,3 +116,4 @@ Health probe: `GET /actuator/health`.
 - The deployment uses a development Compose configuration. TLS, secret management, telemetry retention, rate limiting, token revocation, and production deployment hardening need a separate pass.
 
 These boundaries are visible so the demo does not claim unfinished capabilities as production-ready features.
+
