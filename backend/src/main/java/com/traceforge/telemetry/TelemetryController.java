@@ -43,6 +43,7 @@ public class TelemetryController {
             traceIdsBySpan.put(x.spanId(),traceId);
             TraceRecord trace=traces.findById(traceId).orElseGet(()->traces.save(new TraceRecord(traceId,organizationId,x.startedAt(),traceState)));
             if(!trace.organizationId.equals(organizationId))throw new IllegalArgumentException("Trace ID is already assigned to another organization");
+            if(traceState!=null&&!traceState.isBlank())trace.tracestate=traceState;
             spans.save(new SpanRecord(x.spanId(),traceId,parentSpanId,organizationId,project.id,service.id,x.endpointId(),x.operation(),x.startedAt(),x.durationMs(),x.statusCode(),x.errorMessage()));
             events.save(new TelemetryEvent(organizationId,project.id,service.id,x.endpointId(),traceId,x.spanId(),x.startedAt(),x.durationMs(),x.statusCode(),x.errorMessage()));
         }
