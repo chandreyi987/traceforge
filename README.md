@@ -75,7 +75,7 @@ Content-Type: application/json
 
 The response contains `accessToken`, `userId`, and `organizationId`. Send `Authorization: Bearer <accessToken>` on authenticated calls. Create a project with `POST /api/organizations/{organizationId}/projects`, then create a service with `POST /api/projects/{projectId}/services`, then register routes with `POST /api/services/{serviceId}/endpoints`. Owners and admins can add organization members and manage registry resources; members can read and investigate telemetry and incidents.
 
-Ingest span batches with `POST /api/telemetry/batches`, `X-Organization-Id`, and a unique `Idempotency-Key` header. The body contains a project ID and up to 500 spans; each span needs IDs, service, operation, timestamp, duration, and HTTP status. A W3C `traceparent` header supplies the 128-bit trace ID; alternatively a span can carry a `traceId`. `tracestate` is retained on the trace. Repeating a batch key returns a duplicate acknowledgement without creating duplicate rows. See the OpenAPI document for the full shape.
+Ingest span batches with `POST /api/telemetry/batches`, `X-Organization-Id`, and a unique `Idempotency-Key` header. The body contains a project ID and up to 500 spans; each span needs IDs, service, operation, timestamp, duration, and HTTP status. A W3C `traceparent` header supplies the 128-bit trace ID and, when a span has no explicit parent, its 64-bit parent span ID. TraceForge stores that W3C span ID in the low 64 bits of its UUID span key. Alternatively a span can carry a `traceId`. `tracestate` is retained on the trace. Repeating a batch key returns a duplicate acknowledgement without creating duplicate rows. See the OpenAPI document for the full shape.
 
 ## Configuration
 
