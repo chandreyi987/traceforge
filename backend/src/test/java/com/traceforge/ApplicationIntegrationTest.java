@@ -44,6 +44,8 @@ class ApplicationIntegrationTest {
         var headers=auth(ids.token());
         Map<String,Object> project=post("/api/organizations/"+ids.organization()+"/projects",Map.of("name","Checkout"),headers);
         String projectId=(String)project.get("id");
+        Map<String,Object> order=post("/api/projects/"+projectId+"/services",Map.of("name","Order"),headers);
+        String orderServiceId=(String)order.get("id");
         Map<String,Object> service=post("/api/projects/"+projectId+"/services",Map.of("name","Payment"),headers);
         String serviceId=(String)service.get("id");
         Map<String,Object> endpoint=post("/api/services/"+serviceId+"/endpoints",Map.of("method","POST","path","/payments"),headers);
@@ -56,22 +58,38 @@ class ApplicationIntegrationTest {
                 .exchange().expectStatus().isNotFound();
 
         String traceId="00000000-0000-0000-0000-000000000001";
-        String spanId="00000000-0000-0000-0000-000000000002";
-        Map<String,Object> span=Map.of("spanId",spanId,"traceId",traceId,"serviceId",serviceId,"endpointId",endpoint.get("id"),
-                "operation","POST /payments","startedAt",Instant.now().toString(),"durationMs",1200,
-                "statusCode",200);
-        Map<String,Object> batch=Map.of("projectId",projectId,"spans",java.util.List.of(span));
+        String parentSpanId="00000000-0000-0000-0000-000000000002";
+        String childSpanId="00000000-0000-0000-0000-000000000003";
         headers.set("X-Organization-Id",ids.organization());
-        headers.set("Idempotency-Key","integration-checkout-1");
-        Map<String,Object> accepted=post("/api/telemetry/batches",batch,headers);
+        headers.set("Idempotency-Key","integration-checkout-parent");
+        Map<String,Object> parent=Map.of("spanId",parentSpanId,"traceId",traceId,"serviceId",orderServiceId,
+                "operation","POST /orders","startedAt",Instant.now().minusSeconds(2).toString(),"durationMs",150,"statusCode",200);
+        post("/api/telemetry/batches",Map.of("projectId",projectId,"spans",java.util.List.of(parent)),headers);
+
+        Map<String,Object> child=Map.of("spanId",childSpanId,"serviceId",serviceId,"endpointId",endpoint.get("id"),
+                "parentSpanId",parentSpanId,"operation","POST /payments","startedAt",Instant.now().toString(),
+                "durationMs",1200,"statusCode",503,"errorMessage","payment timeout");
+        Map<String,Object> childBatch=Map.of("projectId",projectId,"spans",java.util.List.of(child));
+        headers.set("Idempotency-Key","integration-checkout-payment");
+        Map<String,Object> accepted=post("/api/telemetry/batches",childBatch,headers);
         assertEquals(1,((Number)accepted.get("accepted")).intValue());
-        Map<String,Object> repeated=post("/api/telemetry/batches",batch,headers);
+        Map<String,Object> repeated=post("/api/telemetry/batches",childBatch,headers);
         assertEquals(Boolean.TRUE,repeated.get("duplicate"));
 
+        var traceResult=http.get().uri("/api/traces/"+traceId).headers(h->h.addAll(auth(ids.token()))).exchange()
+                .expectStatus().isOk().expectBody(new ParameterizedTypeReference<Map<String,Object>>(){}).returnResult();
+        assertEquals(2,((java.util.List<?>)traceResult.getResponseBody().get("spans")).size());
+        var dependencies=http.get().uri("/api/projects/"+projectId+"/dependencies").headers(h->h.addAll(auth(ids.token()))).exchange()
+                .expectStatus().isOk().expectBody(new ParameterizedTypeReference<java.util.List<Object>>(){}).returnResult();
+        assertEquals(1,dependencies.getResponseBody().size());
         var incidentResult=http.get().uri("/api/organizations/"+ids.organization()+"/incidents")
                 .headers(h->h.addAll(auth(ids.token()))).exchange()
                 .expectStatus().isOk().expectBody(new ParameterizedTypeReference<java.util.List<Object>>(){}).returnResult();
         assertEquals(1,incidentResult.getResponseBody().size());
+        Map<?,?> incident=(Map<?,?>)incidentResult.getResponseBody().getFirst();
+        assertEquals(serviceId,incident.get("rootServiceId").toString());
+        assertTrue(((java.util.List<?>)incident.get("evidence")).stream().map(e->(Map<?,?>)e)
+                .anyMatch(e->parentSpanId.equals(e.get("referenceId").toString())));
     }
 
     private Map<String,Object> register(String email){
