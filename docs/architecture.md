@@ -43,6 +43,8 @@ When a batch includes a child span whose parent was stored in an earlier batch, 
 
 The demo is intentionally deterministic: it creates User, Order and Payment service records and writes correlated spans through the same telemetry storage path. The degraded run assigns a 4.5 second / 503 Payment span and a slow Order parent span. Demo metrics are labelled as simulated; the dashboard otherwise queries stored telemetry.
 
+Incidents remain open until acknowledged/resolved by a member. A later detection for the same root service reuses the active incident and can escalate its severity. Evidence has a database uniqueness key per incident, evidence kind, and referenced span/service so reloaded trace context does not create duplicate rows.
+
 ## Security boundaries
 
 Authentication returns a 24-hour HMAC-signed bearer token. Passwords use BCrypt. Every organization-scoped query checks an organization membership before returning records. Resource lookup is constrained by tenant. The initial role model stores OWNER, ADMIN and MEMBER; a later authorization hardening pass should apply role-specific write policies to all registry and incident operations, rotate tokens, and support token revocation.
@@ -50,4 +52,3 @@ Authentication returns a 24-hour HMAC-signed bearer token. Passwords use BCrypt.
 ## Data handling
 
 Telemetry batches require an idempotency key unique within an organization. TraceForge parses W3C `traceparent` in the tracing package and converts its 128-bit trace ID to a UUID. The W3C 64-bit parent span ID is embedded in the low 64 bits of the UUID span key when the body does not supply a parent. If a body trace ID and header trace ID are both present, they must match. `tracestate` is accepted only with a valid traceparent and retained with the trace. Detection uses PostgreSQL grouped aggregates for latency/error windows and baselines, supported by project/service/time indexes, instead of loading a project's full event history into application memory. This learning/demo deployment has no automatic retention deletion yet; set a retention policy before collecting production traffic.
-
